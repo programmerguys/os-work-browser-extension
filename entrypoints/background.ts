@@ -4,8 +4,10 @@ import type {
 } from "@/lib/session/session-model";
 import { NativeHostBridge } from "@/lib/native/native-host-bridge";
 import { IndicatorController } from "@/lib/indicator/indicator-controller";
+import { createExtensionLogger } from "@/lib/runtime/extension-logger";
 import { SessionPool } from "@/lib/session/session-pool";
-import { CurrentTabToolExecutor } from "@/lib/tools/current-tab-tool-executor";
+import { BrowserToolRouter } from "@/lib/tools/browser-tool-router";
+import { CdpTabController } from "@/lib/tools/cdp-tab-controller";
 import {
   loadRuntimeState,
   saveNativeHostState,
@@ -18,10 +20,16 @@ import type { OsWorkExtensionMessage } from "@/lib/runtime/messages";
 const nativeHostBridge = new NativeHostBridge();
 const sessionPool = new SessionPool();
 const indicatorController = new IndicatorController();
-const toolExecutor = new CurrentTabToolExecutor({
+const logger = createExtensionLogger("browser.background");
+const cdpTabController = new CdpTabController({
+  logger: createExtensionLogger("browser.runtime.cdp"),
+});
+const toolRouter = new BrowserToolRouter({
   getCurrentTabId: async () => (await getBrowserContext()).tabId,
   sessionPool,
   indicatorController,
+  cdpTabController,
+  logger: createExtensionLogger("browser.tool.router"),
 });
 
 interface BrowserTab {
@@ -54,7 +62,7 @@ export default defineBackground(() => {
   });
   nativeHostBridge.addToolRequestListener(async (event) => {
     try {
-      const result = await toolExecutor.execute(event.toolName, event.args);
+      const result = await toolRouter.execute(event.toolName, event.args);
       nativeHostBridge.sendToolResponse(event.requestId, {
         ok: true,
         result,
@@ -68,7 +76,7 @@ export default defineBackground(() => {
   });
 
   browser.runtime.onInstalled.addListener(() => {
-    console.log("OSWork Browser installed", { id: browser.runtime.id });
+    logger.info("扩展已安装", { id: browser.runtime.id });
     void startBackgroundRuntime();
   });
 
@@ -112,6 +120,7 @@ export default defineBackground(() => {
   });
 
   browser.tabs.onRemoved.addListener(async (tabId) => {
+    await toolRouter.handleTabClosed(tabId);
     await sessionPool.handleTabClosed(tabId);
   });
 
@@ -214,7 +223,9 @@ async function startBackgroundRuntime(): Promise<void> {
     try {
       await ensureOffscreenDocument();
     } catch (error) {
-      console.warn("Failed to create OSWork offscreen document", error);
+      logger.warn("创建 offscreen 文档失败，后台将继续启动", {
+        error: error instanceof Error ? error.message : String(error),
+      });
     }
     const connected = await nativeHostBridge.start();
     if (!connected) {
@@ -245,7 +256,10 @@ async function openSidepanel(tabId: number): Promise<void> {
     });
     await browser.sidePanel.open({ tabId });
   } catch (error) {
-    console.warn("Failed to open OSWork Browser sidepanel", error);
+    logger.warn("打开 sidepanel 失败", {
+      tabId,
+      error: error instanceof Error ? error.message : String(error),
+    });
   }
 }
 

@@ -10,6 +10,9 @@ export default defineConfig({
     description: "Browser extension for os-work sidepanel workflows and browser takeover.",
     permissions: [
       "activeTab",
+      "alarms",
+      "debugger",
+      "webNavigation",
       "tabs",
       "tabGroups",
       "scripting",
