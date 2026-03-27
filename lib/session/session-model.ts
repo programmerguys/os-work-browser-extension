@@ -31,6 +31,11 @@ export interface BrowserSidepanelState {
 
 export interface BrowserRuntimeState {
   lastFocusedTab: BrowserContextSnapshot | null;
+  lastBackgroundBootAt?: string;
+  lastPageReadyAt?: string;
+  lastBackgroundStartAttemptAt?: string;
+  lastBackgroundStartError?: string;
+  lastNativeHostConnectedAt?: string;
 }
 
 export interface NativeHostStatusSnapshot {

@@ -32,6 +32,15 @@ export async function saveRuntimeState(state: BrowserRuntimeState): Promise<void
   });
 }
 
+export async function updateRuntimeState(
+  updater: (state: BrowserRuntimeState) => BrowserRuntimeState,
+): Promise<BrowserRuntimeState> {
+  const currentState = await loadRuntimeState();
+  const nextState = updater(currentState);
+  await saveRuntimeState(nextState);
+  return nextState;
+}
+
 export async function loadNativeHostState(): Promise<NativeHostStatusSnapshot | null> {
   const result = await browser.storage.local.get(NATIVE_HOST_STATE_KEY);
   return (result[NATIVE_HOST_STATE_KEY] as NativeHostStatusSnapshot | undefined) ?? null;

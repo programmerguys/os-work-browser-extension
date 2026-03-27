@@ -44,7 +44,7 @@ async function createOffscreenDocument(): Promise<boolean> {
 
   await browserWithOffscreen.offscreen.createDocument({
     url: OFFSCREEN_DOCUMENT_PATH,
-    reasons: ["WORKERS"],
+    reasons: ["DOM_PARSER"],
     justification: "Keep the OSWork browser bridge responsive while the service worker is throttled.",
   });
 

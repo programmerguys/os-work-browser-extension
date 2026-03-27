@@ -10,6 +10,7 @@ import {
   loadRuntimeState,
   saveNativeHostState,
   saveRuntimeState,
+  updateRuntimeState,
 } from "@/lib/session/session-store";
 import { ensureOffscreenDocument } from "@/lib/runtime/offscreen";
 import type { OsWorkExtensionMessage } from "@/lib/runtime/messages";
@@ -34,8 +35,19 @@ interface BrowserTab {
 let startupPromise: Promise<void> | null = null;
 
 export default defineBackground(() => {
+  void updateRuntimeState((state) => ({
+    ...state,
+    lastBackgroundBootAt: new Date().toISOString(),
+  }));
+
   nativeHostBridge.addStatusListener(async (status) => {
     await saveNativeHostState(status);
+    if (status.connected) {
+      await updateRuntimeState((state) => ({
+        ...state,
+        lastNativeHostConnectedAt: new Date().toISOString(),
+      }));
+    }
   });
   nativeHostBridge.addClaimListener(async (event) => {
     await claimCurrentFocusedTab(event.payload.sessionStatus);
@@ -121,6 +133,10 @@ export default defineBackground(() => {
   ) => {
     switch (message.action) {
       case "page-ready":
+        await updateRuntimeState((state) => ({
+          ...state,
+          lastPageReadyAt: new Date().toISOString(),
+        }));
         await startBackgroundRuntime();
         if (sender.tab) {
           await rememberTabContext(sender.tab);
@@ -189,8 +205,24 @@ async function startBackgroundRuntime(): Promise<void> {
   }
 
   startupPromise = (async () => {
-    await ensureOffscreenDocument();
-    await nativeHostBridge.start();
+    await updateRuntimeState((state) => ({
+      ...state,
+      lastBackgroundStartAttemptAt: new Date().toISOString(),
+      lastBackgroundStartError: undefined,
+    }));
+
+    try {
+      await ensureOffscreenDocument();
+    } catch (error) {
+      console.warn("Failed to create OSWork offscreen document", error);
+    }
+    const connected = await nativeHostBridge.start();
+    if (!connected) {
+      await updateRuntimeState((state) => ({
+        ...state,
+        lastBackgroundStartError: nativeHostBridge.getStatus().lastError,
+      }));
+    }
   })();
 
   try {
